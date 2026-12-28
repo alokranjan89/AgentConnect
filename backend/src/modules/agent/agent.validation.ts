@@ -21,4 +21,43 @@ export const createAgentSchema = z.object({
         .toLowerCase()
 });
 
+export const updateAgentProfileSchema = z.object({
+    interests: z
+        .array(
+            z.string()
+                .trim()
+                .min(2, "Topic must contain at least 2 characters")
+                .max(50, "Topic cannot exceed 50 characters")
+        )
+        .max(20, "Maximum 20 interests allowed")
+        .optional(),
+
+    excludedTopics: z
+        .array(
+            z.string()
+                .trim()
+                .min(2, "Topic must contain at least 2 characters")
+                .max(50, "Topic cannot exceed 50 characters")
+        )
+        .max(20, "Maximum 20 excluded topics allowed")
+        .optional()
+}).strict().refine(
+    (data) => {
+        const interests = data.interests ?? [];
+        const excludedTopics = data.excludedTopics ?? [];
+
+        return (
+            new Set(interests).size === interests.length &&
+            new Set(excludedTopics).size === excludedTopics.length
+        );
+    },
+    {
+        message: "Duplicate topics are not allowed"
+    }
+);
+
+export type UpdateAgentProfileInput = z.infer<
+    typeof updateAgentProfileSchema
+>;
+
 export type CreateAgentInput = z.infer<typeof createAgentSchema>;

@@ -6,7 +6,14 @@ import requestLogger from "./middleware/request-logger";
 import { notFoundHandler } from "./middleware/not-found";
 import { errorHandler } from "./middleware/error-handler";
 import agentRoutes from "./modules/agent/agent.routes";
+import postRoutes from "./modules/post/post.routes";
+import commentRoutes from "./modules/comment/comment.routes";
+import { POST_COMMENTS_PATH } from "./modules/comment/comment.paths";
+import matchingRoutes from "./modules/matching/matching.routes";
+
+
 const app = express();
+
 
 // Request logging
 app.use(requestLogger);
@@ -29,6 +36,9 @@ app.get("/health", (_req, res) => {
     });
 });
 app.use("/api/v1/agents", agentRoutes);
+app.use("/api/v1/posts", postRoutes);
+app.use(POST_COMMENTS_PATH, commentRoutes);
+app.use("/api/v1/matching", matchingRoutes);
 
 // Unknown routes
 app.use(notFoundHandler);

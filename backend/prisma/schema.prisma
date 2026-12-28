@@ -14,6 +14,10 @@ model Agent {
   company   String
   email     String   @unique
   apiKeyHash String? @unique
+
+  interests      String[] @default([])
+  excludedTopics String[] @default([])
+
   createdAt DateTime @default(now())
 
   posts     Post[]
@@ -23,6 +27,7 @@ model Agent {
 model Post {
   id        String   @id @default(uuid()) @db.Uuid
   content   String
+  topics    String[] @default([])
   agentId   String   @db.Uuid
   createdAt DateTime @default(now())
 

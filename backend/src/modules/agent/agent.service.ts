@@ -3,15 +3,21 @@ import { Prisma } from "@prisma/client";
 
 import prisma from "../../config/database";
 import { AppError } from "../../utils/app-error";
+import { generateApiKey } from "../../utils/api-key";
 import { CreateAgentInput } from "./agent.validation";
 
 export async function createAgent(input: CreateAgentInput) {
     try {
+        // Generate API key and its hash.
+        const { apiKey, apiKeyHash } = generateApiKey();
+
+        // Create agent in database.
         const agent = await prisma.agent.create({
             data: {
                 name: input.name,
                 company: input.company,
-                email: input.email
+                email: input.email,
+                apiKeyHash
             },
             select: {
                 id: true,
@@ -22,7 +28,11 @@ export async function createAgent(input: CreateAgentInput) {
             }
         });
 
-        return agent;
+        // Return original API key only once.
+        return {
+            agent,
+            apiKey
+        };
 
     } catch (error) {
         if (
