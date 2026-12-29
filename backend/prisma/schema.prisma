@@ -22,6 +22,10 @@ model Agent {
 
   posts     Post[]
   comments  Comment[]
+
+
+  @@index([interests], type: Gin)
+  @@index([excludedTopics], type: Gin)
 }
 
 model Post {

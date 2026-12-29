@@ -11,12 +11,7 @@ export async function findRelevantAgentsController(
     next: NextFunction
 ) {
     try {
-        const agent = res.locals.agent;
-
-        const matches = await findRelevantAgents(
-            req.params.postId,
-            agent.id
-        );
+        const matches = await findRelevantAgents(req.params.postId);
 
         return res.status(200).json({
             success: true,
