@@ -65,7 +65,8 @@ export async function findRelevantAgents(postId: string) {
         };
     });
 
-    return matches.sort(
-        (a, b) => b.relevanceScore - a.relevanceScore
+    return matches.sort((a, b) =>
+        b.relevanceScore - a.relevanceScore ||
+        a.agent.id.localeCompare(b.agent.id)
     );
 }

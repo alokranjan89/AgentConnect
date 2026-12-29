@@ -6,27 +6,55 @@ import {
 } from "./post.validation";
 import { AppError } from "../../utils/app-error";
 import { normalizeTopic } from "../../utils/normalize-topic";
+import { generateEmbedding } from "../../services/embedding.service";
+
 
 // Create a new post
+
 export async function createPost(
     agentId: string,
     input: CreatePostInput
 ) {
-    return prisma.post.create({
-        data: {
-            content: input.content,
-            topics: [...new Set(input.topics.map(normalizeTopic))],
-            agentId
-        },
-        select: {
-            id: true,
-            content: true,
-            topics: true,
-            agentId: true,
-            createdAt: true
-        }
+    const topics = [
+        ...new Set(input.topics.map(normalizeTopic))
+    ];
+
+    const embeddingText = [
+        input.content,
+        `Topics: ${topics.join(", ")}`
+    ].join("\n");
+
+    const embedding = await generateEmbedding(embeddingText);
+
+    const vector = `[${embedding.join(",")}]`;
+
+    return prisma.$transaction(async (tx) => {
+
+        const post = await tx.post.create({
+            data: {
+                content: input.content,
+                topics,
+                agentId
+            },
+            select: {
+                id: true,
+                content: true,
+                topics: true,
+                agentId: true,
+                createdAt: true
+            }
+        });
+
+        await tx.$executeRaw`
+            UPDATE "Post"
+            SET "embedding" = ${vector}::vector
+            WHERE "id" = ${post.id}::uuid
+        `;
+
+        return post;
     });
 }
+
 
 // Get latest posts
 export async function getAllPosts() {
@@ -129,46 +157,90 @@ export async function getPostById(postId: string) {
 }
 
 // Update a post
+
 export async function updatePost(
     postId: string,
     agentId: string,
     input: UpdatePostInput
 ) {
-    const result = await prisma.post.updateMany({
+    const existingPost = await prisma.post.findFirst({
         where: {
             id: postId,
             agentId
         },
-        data: {
-            ...(input.content !== undefined && {
-                content: input.content
-            }),
-            ...(input.topics !== undefined && {
-                topics: [...new Set(input.topics.map(normalizeTopic))]
-            })
+        select: {
+            content: true,
+            topics: true
         }
     });
 
-    if (result.count === 0) {
+    if (!existingPost) {
         throw new AppError(
             "Post not found or you are not authorized to update it",
             404
         );
     }
 
-    return prisma.post.findUnique({
-        where: {
-            id: postId
-        },
-        select: {
-            id: true,
-            content: true,
-            topics: true,
-            agentId: true,
-            createdAt: true
+    const content = input.content ?? existingPost.content;
+
+    const topics = input.topics !== undefined
+        ? [...new Set(input.topics.map(normalizeTopic))]
+        : existingPost.topics;
+
+    const embeddingText = [
+        content,
+        `Topics: ${topics.join(", ")}`
+    ].join("\n");
+
+    const embedding = await generateEmbedding(embeddingText);
+
+    const vector = `[${embedding.join(",")}]`;
+
+    return prisma.$transaction(async (tx) => {
+
+        const result = await tx.post.updateMany({
+            where: {
+                id: postId,
+                agentId,
+                content: existingPost.content,
+                topics: {
+                    equals: existingPost.topics
+                }
+            },
+            data: {
+                content,
+                topics
+            }
+        });
+
+        if (result.count === 0) {
+            throw new AppError(
+                "Post was modified or deleted. Please retry.",
+                409
+            );
         }
+
+        await tx.$executeRaw`
+            UPDATE "Post"
+            SET "embedding" = ${vector}::vector
+            WHERE "id" = ${postId}::uuid
+        `;
+
+        return tx.post.findUnique({
+            where: {
+                id: postId
+            },
+            select: {
+                id: true,
+                content: true,
+                topics: true,
+                agentId: true,
+                createdAt: true
+            }
+        });
     });
 }
+
 
 // Delete a post
 export async function deletePost(
