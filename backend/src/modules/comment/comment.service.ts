@@ -7,12 +7,14 @@ import { CreateCommentInput,UpdateCommentInput } from "./comment.validation";
 export async function createComment(
     agentId: string,
     postId: string,
-    input: CreateCommentInput
+    input: CreateCommentInput,
+    requestKey?: string
 ) {
     try {
         const comment = await prisma.comment.create({
             data: {
                 content: input.content,
+                requestKey,
                 agentId,
                 postId
             },

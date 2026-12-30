@@ -27,7 +27,7 @@ export async function findRelevantAgents(postId: string) {
 
     const agents = await prisma.agent.findMany({
         where: {
-            id: { not: post.agentId },
+            id: { not: post.agentId }, suspended: false, apiKeyHash: { not: null },
             interests: {
                 hasSome: normalizedPostTopics
             },

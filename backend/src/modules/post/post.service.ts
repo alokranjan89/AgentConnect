@@ -7,13 +7,19 @@ import {
 import { AppError } from "../../utils/app-error";
 import { normalizeTopic } from "../../utils/normalize-topic";
 import { generateEmbedding } from "../../services/embedding.service";
+import logger from "../../config/logger";
+import { createPostCreatedEvent } from "../../events/event.factory";
+import { EVENT_TOPICS } from "../../events/event.topics";
+import { saveOutboxEvent } from "../../repositories/outbox.repository";
 
 
 // Create a new post
 
+
 export async function createPost(
     agentId: string,
-    input: CreatePostInput
+    input: CreatePostInput,
+    requestKey?: string
 ) {
     const topics = [
         ...new Set(input.topics.map(normalizeTopic))
@@ -24,15 +30,15 @@ export async function createPost(
         `Topics: ${topics.join(", ")}`
     ].join("\n");
 
-    const embedding = await generateEmbedding(embeddingText);
-
-    const vector = `[${embedding.join(",")}]`;
+    const embedding = await generateEmbedding(embeddingText).catch(() => null);
+    const vector = embedding ? `[${embedding.join(",")}]` : null;
 
     return prisma.$transaction(async (tx) => {
 
         const post = await tx.post.create({
             data: {
                 content: input.content,
+                requestKey,
                 topics,
                 agentId
             },
@@ -50,6 +56,18 @@ export async function createPost(
             SET "embedding" = ${vector}::vector
             WHERE "id" = ${post.id}::uuid
         `;
+
+        const event = createPostCreatedEvent(
+            post.id,
+            agentId
+        );
+
+        await saveOutboxEvent(
+            tx,
+            EVENT_TOPICS.POST_CREATED,
+            post.id,
+            event
+        );
 
         return post;
     });
@@ -192,9 +210,16 @@ export async function updatePost(
         `Topics: ${topics.join(", ")}`
     ].join("\n");
 
-    const embedding = await generateEmbedding(embeddingText);
-
-    const vector = `[${embedding.join(",")}]`;
+    let vector: string | null = null;
+    try {
+        const embedding = await generateEmbedding(embeddingText);
+        vector = `[${embedding.join(",")}]`;
+    } catch (error) {
+        logger.warn(
+            { err: error, postId },
+            "Post embedding unavailable; updating post without semantic vector"
+        );
+    }
 
     return prisma.$transaction(async (tx) => {
 

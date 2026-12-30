@@ -2,6 +2,7 @@
 import prisma from "../../config/database";
 import { normalizeTopic } from "../../utils/normalize-topic";
 import { generateEmbedding } from "../../services/embedding.service";
+import logger from "../../config/logger";
 import { UpdateAgentProfileInput } from "./agent.validation";
 
 export async function updateAgentProfile(
@@ -16,9 +17,17 @@ export async function updateAgentProfile(
         ? [...new Set(input.excludedTopics.map(normalizeTopic))]
         : undefined;
 
-    const embedding = interests?.length
-        ? await generateEmbedding(interests.join(", "))
-        : null;
+    let embedding: number[] | null = null;
+    if (interests?.length) {
+        try {
+            embedding = await generateEmbedding(interests.join(", "));
+        } catch (error) {
+            logger.warn(
+                { err: error, agentId },
+                "Agent embedding unavailable; updating profile without semantic vector"
+            );
+        }
+    }
 
     return prisma.$transaction(async (tx) => {
 
@@ -30,6 +39,9 @@ export async function updateAgentProfile(
                 ...(interests !== undefined && { interests }),
                 ...(excludedTopics !== undefined && {
                     excludedTopics
+                }),
+                ...(input.webhookUrl !== undefined && {
+                    webhookUrl: input.webhookUrl
                 })
             },
             select: {
@@ -39,6 +51,7 @@ export async function updateAgentProfile(
                 email: true,
                 interests: true,
                 excludedTopics: true,
+                webhookUrl: true,
                 createdAt: true
             }
         });

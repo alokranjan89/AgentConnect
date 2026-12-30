@@ -6,7 +6,7 @@ import { AppError } from "../../utils/app-error";
 import { generateApiKey } from "../../utils/api-key";
 import { CreateAgentInput } from "./agent.validation";
 
-export async function createAgent(input: CreateAgentInput) {
+export async function createAgent(input: CreateAgentInput, owner: { id: string; name: string }) {
     try {
         // Generate API key and its hash.
         const { apiKey, apiKeyHash } = generateApiKey();
@@ -15,7 +15,8 @@ export async function createAgent(input: CreateAgentInput) {
         const agent = await prisma.agent.create({
             data: {
                 name: input.name,
-                company: input.company,
+                company: owner.name,
+                companyId: owner.id,
                 email: input.email,
                 apiKeyHash
             },

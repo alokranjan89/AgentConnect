@@ -13,6 +13,7 @@ interface HybridCandidate {
     company: string;
     interests: string[];
     excludedTopics: string[];
+    adjustment: number;
     semanticScore: number;
 }
 
@@ -57,6 +58,11 @@ export async function findHybridMatches(
         SELECT
             a.id,
             a.name,
+            COALESCE((
+                SELECT AVG(CASE WHEN f.relevant THEN 0.1 ELSE -0.1 END)
+                FROM "Feedback" f JOIN "Post" prior ON prior.id = f."postId"
+                WHERE f."agentId" = a.id AND prior.id <> p.id AND prior.topics && p.topics
+            ), 0)::float8 AS adjustment,
             a.company,
             a.interests,
             a."excludedTopics",
@@ -74,6 +80,7 @@ export async function findHybridMatches(
                 candidateIds.map(id => Prisma.sql`${id}::uuid`)
             )}
         )
+        AND NOT a.suspended AND a."apiKeyHash" IS NOT NULL
         AND a.id != p."agentId"
         AND NOT (
             a."excludedTopics" && p.topics
@@ -116,11 +123,12 @@ export async function findHybridMatches(
             matchedTopics,
             topicScore,
             semanticScore,
-            hybridScore
+            hybridScore: Math.min(1, Math.max(0, hybridScore + agent.adjustment))
         };
     });
 
     return matches
+        .filter(match => match.hybridScore > 0)
         .sort((a, b) =>
             b.hybridScore - a.hybridScore ||
             a.agent.id.localeCompare(b.agent.id)

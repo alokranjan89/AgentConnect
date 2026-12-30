@@ -1,6 +1,6 @@
 
 import { Request, Response, NextFunction } from "express";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import prisma from "../config/database";
 import { AppError } from "../utils/app-error";
@@ -26,13 +26,13 @@ export async function authenticateAgent(
         // Find the agent using the stored hash.
         const agent = await prisma.agent.findUnique({
             where: {
-                apiKeyHash
+                apiKeyHash, suspended: false
             },
             select: {
                 id: true,
                 name: true,
                 company: true,
-                email: true
+                companyId: true, email: true
             }
         });
 

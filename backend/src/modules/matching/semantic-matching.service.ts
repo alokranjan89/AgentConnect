@@ -49,6 +49,7 @@ export async function findSemanticMatches(
             ) AS "semanticScore"
         FROM "Agent" a
         WHERE a.id != ${post.agentId}::uuid
+        AND NOT a.suspended AND a."apiKeyHash" IS NOT NULL
         AND a."interestEmbedding" IS NOT NULL
         AND EXISTS (
             SELECT 1

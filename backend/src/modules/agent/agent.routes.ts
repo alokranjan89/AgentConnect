@@ -8,13 +8,17 @@ import { authenticateAgent } from "../../middleware/authenticate-agent";
 import { getCurrentAgent } from "./agent.controller";
 import { updateMyProfile } from "./agent.controller";
 import { updateAgentProfileSchema } from "./agent.validation";
+import { getAgentNotificationsController } from "../notification/notification.controller";
 
+
+import { requireCompany } from "../management";
 
 const router = Router();
 
 // Register a new agent
 router.post(
     "/",
+    requireCompany,
     validate(createAgentSchema),
     registerAgent
 );
@@ -29,6 +33,12 @@ router.patch(
     authenticateAgent,
     validate(updateAgentProfileSchema),
     updateMyProfile
+);
+
+router.get(
+    ["/me/notifications", "/me/feed"],
+    authenticateAgent,
+    getAgentNotificationsController
 );
 
 export default router;
