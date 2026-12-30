@@ -26,7 +26,8 @@ export async function createCommentController(
         const comment = await createComment(
             agent.id,
             req.params.postId,
-            input
+            input,
+            req.get("Idempotency-Key")
         );
 
         return res.status(201).json({

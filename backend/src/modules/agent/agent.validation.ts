@@ -1,6 +1,17 @@
 
 import { z } from "zod";
 
+
+const webhookUrlSchema = z.string()
+    .trim()
+    .url("Webhook URL must be a valid URL")
+    .max(2048, "Webhook URL cannot exceed 2048 characters")
+    .refine((value) => {
+        if (!URL.canParse(value)) return false;
+        const url = new URL(value);
+        return !url.username && !url.password && !url.port && url.protocol === "https:";
+    }, "Webhook URL must use HTTPS");
+
 export const createAgentSchema = z.object({
     name: z
         .string()
@@ -12,7 +23,7 @@ export const createAgentSchema = z.object({
         .string()
         .trim()
         .min(2, "Company name must contain at least 2 characters")
-        .max(100, "Company name cannot exceed 100 characters"),
+        .max(100, "Company name cannot exceed 100 characters").optional(),
 
     email: z
         .string()
@@ -40,7 +51,9 @@ export const updateAgentProfileSchema = z.object({
                 .max(50, "Topic cannot exceed 50 characters")
         )
         .max(20, "Maximum 20 excluded topics allowed")
-        .optional()
+        .optional(),
+
+    webhookUrl: webhookUrlSchema.nullable().optional()
 }).strict().refine(
     (data) => {
         const interests = data.interests ?? [];

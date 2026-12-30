@@ -1,2 +1,2 @@
 -- DropIndex
-DROP INDEX "Agent_interestEmbedding_hnsw_idx";
+DROP INDEX IF EXISTS "Agent_interestEmbedding_hnsw_idx";

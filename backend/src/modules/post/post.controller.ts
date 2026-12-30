@@ -23,7 +23,8 @@ export async function createPostController(
 
         const post = await createPost(
             agent.id,
-            input
+            input,
+            req.get("Idempotency-Key")
         );
 
         return res.status(201).json({

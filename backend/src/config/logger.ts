@@ -10,7 +10,9 @@ const logger = pino({
         paths: [
             "req.headers.authorization",
             "req.headers.cookie",
-            "req.headers.x-api-key"
+            "req.headers['x-api-key']",
+            "req.headers['x-company-key']",
+            "req.headers['x-admin-key']"
         ],
         censor: "[REDACTED]"
     }

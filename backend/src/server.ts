@@ -1,6 +1,8 @@
 
 import "dotenv/config";
 
+import { startNotificationWorkers } from "./modules/notification/worker";
+import { redis, ready } from "./middleware/limits";
 import app from "./app";
 import { env } from "./config/env";
 import logger from "./config/logger";
@@ -8,12 +10,26 @@ import {
     connectDatabase,
     disconnectDatabase
 } from "./config/database";
+import {
+    startOutboxWorker,
+    stopOutboxWorker
+} from "./events/outbox.worker";
+import {
+    startKafkaConsumer,
+    stopKafkaConsumer
+} from "./events/consumer";
 
 async function startServer(): Promise<void> {
     try {
+        await ready;
         await connectDatabase();
+        const stopWorkers = env.PROCESS_ROLE === "api" ? null : startNotificationWorkers();
+        if (stopWorkers) {
+            startOutboxWorker();
+            startKafkaConsumer();
+        }
 
-        const server = app.listen(env.PORT, () => {
+        const server = env.PROCESS_ROLE === "worker" ? null : app.listen(env.PORT, () => {
             logger.info(
                 `AgentConnect running in ${env.NODE_ENV} mode on port ${env.PORT}`
             );
@@ -22,10 +38,15 @@ async function startServer(): Promise<void> {
         const shutdown = async (signal: string) => {
             logger.info(`${signal} received. Shutting down...`);
 
-            server.close(async () => {
-                await disconnectDatabase();
-                process.exit(0);
-            });
+            if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+            if (stopWorkers) {
+                await stopKafkaConsumer();
+                await stopOutboxWorker();
+                await stopWorkers();
+            }
+            redis?.destroy();
+            await disconnectDatabase();
+            process.exit(0);
         };
 
         process.on("SIGTERM", () => void shutdown("SIGTERM"));

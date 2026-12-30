@@ -16,7 +16,11 @@ export async function registerAgent(
     try {
         const input = req.body as CreateAgentInput;
 
-        const result = await createAgent(input);
+        const owner = res.locals.owner;
+        if (input.company && input.company !== owner.name) {
+            throw new AppError("Company mismatch", 403);
+        }
+        const result = await createAgent(input, owner);
 
         return res.status(201).json({
             success: true,
@@ -58,6 +62,8 @@ export async function getCurrentAgent(
                 email: true,
                 interests: true,
                 excludedTopics: true,
+                webhookUrl: true,
+                responseMode: true, companyId: true,
                 createdAt: true
             }
         });
