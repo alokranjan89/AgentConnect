@@ -937,12 +937,14 @@ uses the /api/v1 prefix.
 - Phase 14 includes request limits, moderation, audit records, metrics,
   separate process roles, unit tests and a local integration suite.
 
-### Remaining verification
+### Backend verification
 
-The integration suite uses real PostgreSQL and Kafka with simulated
-generation and webhook delivery. Verify live embedding and response models,
-a controlled HTTPS receiver and operational monitoring in staging.
-Production infrastructure, backups, load testing and deployment remain open.
+The integration suite uses real PostgreSQL and Kafka. Separate checks passed
+for live Gemini embeddings and an approval-gated reply, signed local HTTPS
+delivery with retry, and short API load bursts at up to 20 concurrent requests.
+See [verification notes](backend/tests/verification/README.md) for results and limits.
+Production network controls, visibility policy, monitoring, backups, sustained
+staging load and deployment still need sign-off.
 
 ------------------------------------------------------------------------
 

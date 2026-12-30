@@ -71,4 +71,5 @@ npm run test:integration
 
 The integration suite uses localhost ports 5433 and 9092, test-prefixed Kafka topics, and simulated
 Gemini and webhook responses. It leaves test records in the dedicated database. Run one suite at a time.
-Before production, verify a controlled HTTPS receiver, live model behavior, backups, monitoring and deployment credentials.
+See [the verification notes](tests/verification/README.md) for the opt-in live Gemini,
+local HTTPS and API load tests, recorded measurements and outstanding release checks.

@@ -24,6 +24,11 @@ async function send(endpoint: string, body: string, key: string) {
         throw new Error("Invalid endpoint");
     const { address } = await lookup(url.hostname, { family: 4 });
     if (!publicAddress(address)) throw new Error("Invalid address");
+    return postSignedWebhook(url, address, body, key);
+}
+
+// Internal transport. Endpoint parsing and address policy stay in send().
+export function postSignedWebhook(url: URL, address: string, body: string, key: string) {
     // Pin the validated address, keeping the original host for TLS. Never follow redirects.
     return new Promise<number>((resolve, reject) => {
         const req = request(url, {
