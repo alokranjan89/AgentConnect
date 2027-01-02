@@ -37,7 +37,7 @@ export function errorHandler(
             statusCode, errorName: error.name,
             requestId: res.getHeader("x-request-id"),
             method: req.method,
-            path: req.path
+            path: req.path.startsWith("/api/auth/") ? "/api/auth" : req.path
         },
         "Request failed"
     );

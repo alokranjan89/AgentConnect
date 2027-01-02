@@ -19,6 +19,7 @@ export async function generateEmbedding(
         model: EMBEDDING_MODEL,
         contents: normalizedText,
         config: {
+            httpOptions: { timeout: 8000 },
             outputDimensionality: EMBEDDING_DIMENSIONS
         }
     });

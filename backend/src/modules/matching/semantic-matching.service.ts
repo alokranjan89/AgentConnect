@@ -7,7 +7,6 @@ interface SemanticMatch {
     name: string;
     company: string;
     interests: string[];
-    excludedTopics: string[];
     semanticScore: number;
 }
 
@@ -39,7 +38,6 @@ export async function findSemanticMatches(
             a.name,
             a.company,
             a.interests,
-            a."excludedTopics",
             1 - (
                 a."interestEmbedding" <=> (
                     SELECT "embedding"

@@ -74,7 +74,9 @@ export async function getPaginatedPostsController(
 
         const posts = await getPaginatedPosts(
             limit,
-            cursor
+            cursor,
+            result.data.topic,
+            result.data.author
         );
 
         return res.status(200).json({

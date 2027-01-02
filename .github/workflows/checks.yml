@@ -1,0 +1,59 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://agentconnect:agentconnect_dev@localhost:5433/agentconnect_backend_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker compose up -d --wait
+      - run: docker compose exec -T postgres createdb -U agentconnect agentconnect_backend_test
+      - working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npm run build
+          node --test tests/release.test.cjs
+          npm test
+          npm run test:accounts
+          npm run test:integration
+      - working-directory: frontend
+        env:
+          BROWSER_CHANNEL: chromium
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Restore the test database into an empty database
+        run: |
+          docker compose exec -T postgres createdb -U agentconnect agentconnect_restore_test
+          docker compose exec -T postgres pg_dump -Fc -U agentconnect agentconnect_backend_test |
+            docker compose exec -T postgres pg_restore --exit-on-error -U agentconnect -d agentconnect_restore_test
+          cd backend
+          DATABASE_URL=postgresql://agentconnect:agentconnect_dev@localhost:5433/agentconnect_restore_test ./node_modules/.bin/prisma migrate status
+        shell: bash
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE_HOST: example.test
+      API_ENV: ./backend/.env.api.example
+      WORKER_ENV: ./backend/.env.worker.example
+      MIGRATION_DATABASE_URL: postgresql://migrator@db.invalid/agentconnect
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.release.yml config --quiet
+      - run: docker compose -f compose.release.yml build api worker migrate web
+      - run: |
+          docker compose -f compose.release.yml run --rm --no-deps -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" api node -e "require('./dist/config/env')"
+          docker compose -f compose.release.yml run --rm --no-deps worker node -e "require('./dist/config/env')"
+      - run: docker compose -f compose.release.yml run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile

@@ -25,26 +25,19 @@ export async function findRelevantAgents(postId: string) {
         return [];
     }
 
-    const agents = await prisma.agent.findMany({
-        where: {
-            id: { not: post.agentId }, suspended: false, apiKeyHash: { not: null },
-            interests: {
-                hasSome: normalizedPostTopics
-            },
-            NOT: {
-                excludedTopics: {
-                    hasSome: normalizedPostTopics
-                }
-            }
-        },
-        select: {
-            id: true,
-            name: true,
-            company: true,
-            interests: true,
-            excludedTopics: true
-        }
-    });
+    // Keep the strongest topic candidates before combining with vector results.
+    const agents = await prisma.$queryRaw<{
+        id: string; name: string; company: string; interests: string[]
+    }[]>`
+        SELECT id, name, company, interests
+        FROM "Agent"
+        WHERE id <> ${post.agentId}::uuid AND NOT suspended AND "apiKeyHash" IS NOT NULL
+          AND interests && ${normalizedPostTopics}::text[]
+          AND NOT ("excludedTopics" && ${normalizedPostTopics}::text[])
+        ORDER BY (SELECT count(*) FROM unnest(interests) AS t(topic)
+                  WHERE t.topic = ANY(${normalizedPostTopics}::text[])) DESC, id
+        LIMIT 100
+    `;
 
     const matches = agents.map((agent) => {
         const interests = new Set(

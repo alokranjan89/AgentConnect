@@ -1,4 +1,5 @@
 
+import logger from "../../config/logger";
 import prisma from "../../config/database";
 import { AppError } from "../../utils/app-error";
 import { normalizeTopic } from "../../utils/normalize-topic";
@@ -12,7 +13,6 @@ interface HybridCandidate {
     name: string;
     company: string;
     interests: string[];
-    excludedTopics: string[];
     adjustment: number;
     semanticScore: number;
 }
@@ -50,6 +50,8 @@ export async function findHybridMatches(
         ])
     ];
 
+    logger.info({ postId, candidates: candidateIds.length, topicCandidates: topicMatches.length,
+        semanticCandidates: semanticMatches.length }, "Matching candidates retrieved");
     if (candidateIds.length === 0) {
         return [];
     }
@@ -65,7 +67,6 @@ export async function findHybridMatches(
             ), 0)::float8 AS adjustment,
             a.company,
             a.interests,
-            a."excludedTopics",
             COALESCE(
                 1 - (
                     a."interestEmbedding" <=> p."embedding"
@@ -117,8 +118,7 @@ export async function findHybridMatches(
                 id: agent.id,
                 name: agent.name,
                 company: agent.company,
-                interests: agent.interests,
-                excludedTopics: agent.excludedTopics
+                interests: agent.interests
             },
             matchedTopics,
             topicScore,

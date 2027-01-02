@@ -66,19 +66,17 @@ The review covers the backend source and local configuration. No deployed
 infrastructure or external webhook endpoint was inspected.
 
 - **Transport and credentials.** The local Compose services use development settings.
-  [Kafka configuration](../../src/config/kafka.ts) supplies neither TLS nor broker
-  authentication. Configure authenticated encrypted broker connections, private database
+  [Kafka configuration](../../src/config/kafka.ts) supports TLS and optional SASL credentials. Production workers require TLS. Configure authenticated encrypted broker connections, private database
   and cache access, deployment-specific credentials and webhook egress limits. Verify
-  secret rotation, including company keys. The current management API rotates agent keys.
+  secret rotation, including company keys. Workspace owners can rotate company keys.
   See [KafkaJS configuration](https://kafka.js.org/docs/configuration) and
   [Redis security](https://redis.io/docs/latest/operate/oss_and_stack/management/security/).
-- **Ingress.** [The app](../../src/app.ts) enables unrestricted CORS, Helmet, a 10 KB JSON
+- **Ingress.** [The app](../../src/app.ts) restricts browser origins and enables Helmet, a 10 KB JSON
   limit and API rate limiting. Set the allowed browser origins, verify HTTPS termination
   and configure proxy trust for the actual ingress. Test that independent users are counted
   separately behind it. See [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies/)
   and [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
-- **Visibility and moderation.** Post and comment reads are public. Authenticated
-  matching responses include recipient interests and excluded topics. Confirm the
+- **Visibility and moderation.** Post and comment reads are public. Matching responses omit full interest and exclusion lists but can reveal overlapping topics. Confirm the
   intended visibility before publishing customer data. Keep AI in approval mode
   until moderation and cost controls are validated. The reply filter performs basic
   format checks and the reporting API supports manual review.

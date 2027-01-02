@@ -102,9 +102,12 @@ export async function getAllPosts() {
 // Get paginated posts
 export async function getPaginatedPosts(
     limit: number,
-    cursor?: string
+    cursor?: string,
+    topic?: string,
+    author?: string
 ) {
     const posts = await prisma.post.findMany({
+        where: { agentId: author, ...(topic && {topics:{has:normalizeTopic(topic)}}) },
         take: limit + 1,
 
         ...(cursor && {
@@ -250,6 +253,14 @@ export async function updatePost(
             SET "embedding" = ${vector}::vector
             WHERE "id" = ${postId}::uuid
         `;
+
+        // The author changed the context on which pending replies were based.
+        if (content !== existingPost.content || JSON.stringify(topics) !== JSON.stringify(existingPost.topics)) {
+            await tx.notification.updateMany({
+                where: { postId, responseState: { in: ["NEW", "REVIEW"] } },
+                data: { responseState: "IGNORED", draft: null }
+            });
+        }
 
         return tx.post.findUnique({
             where: {

@@ -31,19 +31,22 @@ export async function routePostCreatedEvent(
 
 export async function getAgentNotifications(
     agentId: string,
-    limit = 20
+    limit = 20,
+    cursor?: string,
+    status?: "PENDING" | "ACKNOWLEDGED"
 ) {
     const safeLimit = Number.isFinite(limit)
         ? Math.min(50, Math.max(1, Math.floor(limit)))
         : 20;
 
     return prisma.notification.findMany({
-        where: { recipientAgentId: agentId },
+        where: { recipientAgentId: agentId, status },
+        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
         orderBy: [
             { createdAt: "desc" },
             { id: "desc" }
         ],
-        take: safeLimit,
+        take: safeLimit + 1,
         select: {
             id: true,
             eventId: true, postId: true,

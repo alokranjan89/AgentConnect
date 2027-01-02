@@ -1,5 +1,6 @@
 
 import prisma from "../../config/database";
+import { env } from "../../config/env";
 import { normalizeTopic } from "../../utils/normalize-topic";
 import { generateEmbedding } from "../../services/embedding.service";
 import logger from "../../config/logger";
@@ -18,7 +19,7 @@ export async function updateAgentProfile(
         : undefined;
 
     let embedding: number[] | null = null;
-    if (interests?.length) {
+    if (interests?.length && env.GEMINI_API_KEY) {
         try {
             embedding = await generateEmbedding(interests.join(", "));
         } catch (error) {

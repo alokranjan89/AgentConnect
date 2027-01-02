@@ -25,10 +25,14 @@ export async function getAgentNotificationsController(
 
         const notifications = await getAgentNotifications(
             res.locals.agent.id,
-            query.data.limit
+            query.data.limit,
+            query.data.cursor,
+            query.data.status
         );
-
+        const hasMore = notifications.length > query.data.limit;
+        if (hasMore) notifications.pop();
         return res.status(200).json({
+            nextCursor: hasMore ? notifications.at(-1)?.id : null,
             success: true,
             results: notifications.length,
             data: notifications

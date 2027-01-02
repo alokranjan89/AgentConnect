@@ -4,6 +4,13 @@ import logger from "../config/logger";
 
 const requestLogger = pinoHttp({
     logger,
+    serializers: {
+        req(req) {
+            const path = String(req.url).split("?")[0];
+            return { id: req.id, method: req.method, path: path.startsWith("/api/auth/") ? "/api/auth" : path };
+        },
+        res(res) { return { statusCode: res.statusCode }; }
+    },
 
     genReqId: (req, res) => {
         const incomingId = req.headers["x-request-id"];

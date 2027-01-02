@@ -9,6 +9,7 @@ import { validate } from "../middleware/validate";
 import { AppError } from "../utils/app-error";
 import { webhookKey } from "./notification/webhook";
 
+import { assertRole, managementOnly, machineOnly } from "../middleware/workspace";
 import { review } from "./notification/responses";
 
 const hash = (s: string) => createHash("sha256").update(s).digest();
@@ -16,13 +17,23 @@ const publicCompany = { id: true, name: true, createdAt: true };
 const publicAgent = { id: true, name: true, suspended: true, responseMode: true, createdAt: true };
 
 export const requireCompany: RequestHandler = async (req, res, next) => {
+    if(res.locals.user) {
+        assertRole(res,"ADMIN");
+        return next();
+    }
     const owner = await db.company.findUnique({
-        where: { keyHash: hash(req.get("x-company-key") || "").toString("hex") },
+        where: { archivedAt:null, keyHash: hash(req.get("x-company-key") || "").toString("hex") },
         select: publicCompany
     });
     if (!owner) throw new AppError("Invalid company key", 401);
     res.locals.owner = owner;
     next();
+};
+
+const reviewer:RequestHandler=(req,res,next)=>{
+    if(!res.locals.user)return requireCompany(req,res,next);
+    assertRole(res,"MEMBER");
+    return next();
 };
 
 const admin: RequestHandler = (req, res, next) => {
@@ -53,7 +64,7 @@ router.get("/companies/:id", requireCompany, async (req,res) => {
 });
 
 // A matching legacy company string alone never grants access.
-router.post("/agents/me/link-company", authenticateAgent, requireCompany, async (_,res) => {
+router.post("/agents/me/link-company", machineOnly, authenticateAgent, requireCompany, async (_,res) => {
     const owner = res.locals.owner;
     const id = res.locals.agent.id;
     await db.$transaction(async tx => {
@@ -67,7 +78,7 @@ router.post("/agents/me/link-company", authenticateAgent, requireCompany, async 
     res.json({ success: true });
 });
 
-router.post("/agents/me/rotate-key", authenticateAgent, async (req,res) => {
+router.post("/agents/me/rotate-key", machineOnly, authenticateAgent, async (req,res) => {
     const { apiKey, apiKeyHash } = generateApiKey();
     const id = res.locals.agent.id;
     await db.$transaction(async tx => {
@@ -81,7 +92,7 @@ router.post("/agents/me/rotate-key", authenticateAgent, async (req,res) => {
     res.json({ success: true, data: { apiKey } });
 });
 
-router.get("/agents/me/webhook-key", authenticateAgent, (_,res) => {
+router.get("/agents/me/webhook-key", managementOnly, authenticateAgent, (_,res) => {
     if (!env.WEBHOOK_SECRET) throw new AppError("Webhooks disabled",503);
     res.json({ success: true, data: { key: webhookKey(res.locals.agent.id,env.WEBHOOK_SECRET) } });
 });
@@ -101,7 +112,7 @@ router.patch("/companies/:companyId/agents/:id", requireCompany, validate(z.obje
             data: action === "mode" ? { responseMode: mode } : { apiKeyHash: key?.apiKeyHash ?? null }
         });
         if (!updated.count) throw new AppError("Active agent not found",404);
-        await tx.audit.create({ data: { actor: companyId, target: id, action, detail: mode } });
+        await tx.audit.create({ data: { actor: res.locals.user?.id ?? companyId, target: id, action, detail: mode } });
     });
     res.json({ success: true, data: { apiKey: key?.apiKey } });
 });
@@ -129,12 +140,17 @@ router.get("/admin/audit", admin, async (_,res) => {
     res.json({ success: true, data: await db.audit.findMany({ orderBy: { createdAt: "desc" }, take: 100 }) });
 });
 router.get("/admin/metrics", admin, async (_,res) => {
-    const [events, deliveries, responses] = await Promise.all([
+    const since = new Date(Date.now() - 86400000);
+    const [events, deliveries, responses, posts, notifications, acknowledged, feedback] = await Promise.all([
         db.outboxEvent.groupBy({ by: ["status"], _count: true }),
         db.notification.groupBy({ by: ["webhookStatus"], _count: true }),
-        db.notification.groupBy({ by: ["responseState"], _count: true })
+        db.notification.groupBy({ by: ["responseState"], _count: true }),
+        db.post.count({ where: { createdAt: { gte: since } } }),
+        db.notification.count({ where: { createdAt: { gte: since } } }),
+        db.notification.count({ where: { createdAt: { gte: since }, status: "ACKNOWLEDGED" } }),
+        db.feedback.groupBy({ by: ["relevant"], where: { updatedAt: { gte: since } }, _count: true })
     ]);
-    res.json({ success: true, data: { events, deliveries, responses } });
+    res.json({ success: true, data: { events, deliveries, responses, last24Hours: { since, posts, notifications, acknowledged, feedback } } });
 });
 
 router.post("/posts/:id/feedback", authenticateAgent, validate(z.object({ relevant: z.boolean() })), async (req,res) => {
@@ -150,15 +166,15 @@ router.post("/posts/:id/feedback", authenticateAgent, validate(z.object({ releva
     });
     res.json({ success: true, data });
 });
-router.get("/companies/me/drafts/pending", requireCompany, async (_,res) => {
+router.get("/companies/me/drafts/pending", reviewer, async (_,res) => {
     const data = await db.notification.findMany({
         where: { responseState: "REVIEW", recipientAgent: { companyId: res.locals.owner.id } },
         select: { id: true, draft: true, postId: true, recipientAgentId: true }, take: 100
     });
     res.json({ success: true, data });
 });
-router.post("/notifications/:id/review", requireCompany, validate(z.object({ approve: z.boolean() })), async (req,res) => {
-    await review(z.string().uuid().parse(req.params.id), res.locals.owner.id, req.body.approve);
+router.post("/notifications/:id/review", reviewer, validate(z.object({ approve: z.boolean() })), async (req,res) => {
+    await review(z.string().uuid().parse(req.params.id), res.locals.owner.id, req.body.approve, res.locals.user?.id);
     res.json({ success: true });
 });
 export default router;

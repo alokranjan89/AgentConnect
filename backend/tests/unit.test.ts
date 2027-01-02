@@ -1,4 +1,5 @@
 import "./setup";
+import { recordProgress, stalledComponents } from "../src/events/worker-health";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publicAddress, signature, webhookKey } from "../src/modules/notification/webhook";
@@ -28,6 +29,15 @@ test("webhook signatures bind payload and recipient", () => {
 test("reject unsafe endpoint formats", () => {
     for (const webhookUrl of ["http://site.test","https://user@site.test","https://site.test:9999"])
         assert.equal(updateAgentProfileSchema.safeParse({ webhookUrl }).success,false);
+});
+test("worker readiness requires recent progress from every enabled loop", () => {
+    assert.deepEqual(stalledComponents(), ["consumer", "outbox", "webhooks"]);
+    recordProgress("consumer");
+    recordProgress("outbox");
+    assert.deepEqual(stalledComponents(), ["webhooks"]);
+    recordProgress("webhooks");
+    assert.deepEqual(stalledComponents(), []);
+    assert.equal(stalledComponents(Date.now() + 61000).length, 3);
 });
 test("response policy", () => {
     for (const text of ["SKIP","visit https://example.org","x".repeat(2001),"@everyone"]) assert.equal(checkReply(text),null);
