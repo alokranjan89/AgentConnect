@@ -11,6 +11,7 @@ import { updateAgentProfileSchema } from "./agent.validation";
 import { getAgentNotificationsController } from "../notification/notification.controller";
 
 
+import { managementOnly } from "../../middleware/workspace";
 import { requireCompany } from "../management";
 
 const router = Router();
@@ -31,6 +32,7 @@ router.get(
 router.patch(
     "/me",
     authenticateAgent,
+    managementOnly,
     validate(updateAgentProfileSchema),
     updateMyProfile
 );

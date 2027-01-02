@@ -1,4 +1,5 @@
 import "./setup";
+import { recordProgress, startWorkerHealth } from "../src/events/worker-health";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -85,10 +86,63 @@ test("company, agents, post, Kafka, notification and review", async t => {
     const secondWhere = { postId:second.id, recipientAgentId:agent.id };
     for (let i=0; i<80 && !await db.notification.count({where:secondWhere}); i++) await delay(250);
     const next = await db.notification.findFirstOrThrow({ where:secondWhere });
+    const [latest] = await api("GET","/agents/me/feed?limit=1&status=PENDING",user);
+    assert.equal(latest.id,next.id);
+    const [older] = await api("GET","/agents/me/feed?limit=1&cursor="+next.id,user);
+    assert.equal(older.id,id);
+    const byTopic = await api("GET","/posts?topic="+tag,writer);
+    assert.equal(byTopic.length,2);
     assert(next.relevanceScore > notice.relevanceScore);
     await generateOne(async () => "Automatic test reply");
     assert.equal(await db.comment.count({where:{postId:second.id}}),1);
     await deliverOne(async () => 204);
+
+    for (const suffix of ["", "/hybrid"]) {
+        const matches = await api("GET", "/matching/" + post.id + suffix, writer);
+        assert.equal(matches[0].agent.id, agent.id);
+        assert.equal("interests" in matches[0].agent, false);
+    }
+    await api("PATCH", path, owner, { action: "mode", mode: "APPROVAL" });
+    const edited = await api("POST", "/posts", writer, payload, 201);
+    const editedWhere = { postId: edited.id, recipientAgentId: agent.id };
+    for (let i=0; i<80 && !await db.notification.count({where:editedWhere}); i++) await delay(250);
+    const pending = () => db.notification.findFirstOrThrow({ where: editedWhere });
+    await generateOne(async () => "Reply to original text");
+    const draft = await pending();
+    assert.equal(draft.responseState, "REVIEW");
+    await api("PATCH", "/posts/" + edited.id, writer, { content: "Changed after generation" });
+    assert.equal((await pending()).draft, null);
+    await api("POST", "/notifications/" + draft.id + "/review", owner, { approve: true }, 404);
+    assert.equal(await db.comment.count({where:{postId:edited.id}}), 0);
+    await deliverOne(async () => 204);
+
+    await api("GET", "/admin/metrics", writer, undefined, 403);
+    const metrics = await api("GET", "/admin/metrics", { "x-admin-key": process.env.ADMIN_KEY });
+    assert(metrics.last24Hours.posts >= 3);
+    assert(metrics.last24Hours.acknowledged >= 1);
+
+    const health = startWorkerHealth(0);
+    try {
+        await new Promise<void>(resolve => health.once("listening", resolve));
+        const worker = health.address();
+        assert(worker && typeof worker !== "string");
+        const url = "http://127.0.0.1:" + worker.port + "/health/ready";
+        // This test drives webhook deliveries directly, so the poller has not progressed.
+        for (let i=0; i<40; i++) {
+            const response = await fetch(url);
+            assert.equal(response.status, 503);
+            const { stalled } = await response.json();
+            if (stalled.length === 1 || i === 39) {
+                assert.deepEqual(stalled, ["webhooks"]);
+                recordProgress("webhooks");
+                assert.equal((await fetch(url)).status, 200);
+                break;
+            }
+            await delay(250);
+        }
+    } finally {
+        health.close();
+    }
 
     const admin = kafka.admin();
     await admin.connect();

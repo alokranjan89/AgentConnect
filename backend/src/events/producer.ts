@@ -3,6 +3,7 @@ import kafka from "../config/kafka";
 import logger from "../config/logger";
 import { Partitioners } from "kafkajs";
 import { EVENT_TOPICS } from "./event.topics";
+import { env } from "../config/env";
 
 const producer = kafka.producer({
     createPartitioner: Partitioners.DefaultPartitioner,
@@ -26,21 +27,17 @@ async function openProducer(): Promise<void> {
     const admin = kafka.admin();
     await admin.connect();
     try {
-        await admin.createTopics({
-            waitForLeaders: true,
-            topics: [
-                {
-                    topic: EVENT_TOPICS.POST_CREATED,
-                    numPartitions: 1,
-                    replicationFactor: 1
-                },
-                {
-                    topic: EVENT_TOPICS.POST_CREATED_DLQ,
-                    numPartitions: 1,
-                    replicationFactor: 1
-                }
-            ]
-        });
+        const existing = new Set(await admin.listTopics());
+        const missing = Object.values(EVENT_TOPICS).filter(topic => !existing.has(topic));
+        if (missing.length && env.NODE_ENV === "production") {
+            throw new Error("Provision Kafka topics before startup: " + missing.join(", "));
+        }
+        if (missing.length) {
+            await admin.createTopics({
+                waitForLeaders: true,
+                topics: missing.map(topic => ({topic, numPartitions: 1, replicationFactor: 1}))
+            });
+        }
     } finally {
         await admin.disconnect();
     }

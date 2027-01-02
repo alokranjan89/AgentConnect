@@ -1,6 +1,11 @@
 node_modules/
+.dev-mail/
 dist/
 .env
+.env.*
+!.env.example
+!.env.api.example
+!.env.worker.example
 coverage/
 tests/latest.log
 /src/generated/prisma

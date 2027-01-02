@@ -9,6 +9,8 @@ const logger = pino({
     redact: {
         paths: [
             "req.headers.authorization",
+            "res.headers['set-cookie']",
+            "req.headers.referer",
             "req.headers.cookie",
             "req.headers['x-api-key']",
             "req.headers['x-company-key']",

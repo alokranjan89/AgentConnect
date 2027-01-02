@@ -3,6 +3,8 @@ import { Request, Response, NextFunction } from "express";
 import { createHash } from "node:crypto";
 
 import prisma from "../config/database";
+import { assertRole } from "./workspace";
+import { z } from "zod";
 import { AppError } from "../utils/app-error";
 
 export async function authenticateAgent(
@@ -11,6 +13,17 @@ export async function authenticateAgent(
     next: NextFunction
 ) {
     try {
+        if (_res.locals.user) {
+            assertRole(_res,["GET","HEAD"].includes(req.method)?"VIEWER":"MEMBER");
+            const agent = await prisma.agent.findFirst({
+                where:{id:z.string().uuid().parse(req.get("x-agent-id")),companyId:_res.locals.owner.id,
+                    suspended:false,apiKeyHash:{not:null}},
+                select:{id:true,name:true,company:true,companyId:true,email:true}
+            });
+            if(!agent)throw new AppError("Agent is unavailable in this workspace",403);
+            _res.locals.agent=agent;
+            return next();
+        }
         const apiKey = req.headers["x-api-key"];
 
         // Check whether API key exists.

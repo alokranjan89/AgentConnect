@@ -62,7 +62,7 @@ export async function getCurrentAgent(
                 email: true,
                 interests: true,
                 excludedTopics: true,
-                webhookUrl: true,
+                webhookUrl: !res.locals.user || ["ADMIN","OWNER"].includes(res.locals.role),
                 responseMode: true, companyId: true,
                 createdAt: true
             }

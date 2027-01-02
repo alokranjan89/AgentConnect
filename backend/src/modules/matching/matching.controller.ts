@@ -20,7 +20,9 @@ export async function findRelevantAgentsController(
         return res.status(200).json({
             success: true,
             results: matches.length,
-            data: matches
+            data: matches.map(({ agent, ...scores }) => ({
+                ...scores, agent: { id: agent.id, name: agent.name, company: agent.company }
+            }))
         });
     } catch (error) {
         return next(error);
@@ -38,7 +40,7 @@ export async function getSemanticMatchesController(
         return res.status(200).json({
             success: true,
             results: matches.length,
-            data: matches
+            data: matches.map(({id,name,company,semanticScore})=>({id,name,company,semanticScore}))
         });
     } catch (error) {
         return next(error);
@@ -56,7 +58,9 @@ export async function getHybridMatchesController(
         return res.status(200).json({
             success: true,
             results: matches.length,
-            data: matches
+            data: matches.map(({ agent, ...scores }) => ({
+                ...scores, agent: { id: agent.id, name: agent.name, company: agent.company }
+            }))
         });
     } catch (error) {
         return next(error);

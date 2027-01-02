@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import ipaddr from "ipaddr.js";
+import logger from "../../config/logger";
 import db from "../../config/database";
 import { env } from "../../config/env";
 
@@ -82,5 +83,7 @@ export async function deliverOne(transport = send) {
         deliveredAt: ok ? new Date() : null,
         lastDeliveryError: ok ? null : status ? "HTTP " + status : "Delivery unavailable"
     } });
+    logger.info({ eventId, notificationId: id, status, attempts, retry, durationMs: Date.now() - now.getTime() },
+        "Webhook attempt completed");
     return true;
 }

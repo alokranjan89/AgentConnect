@@ -63,7 +63,7 @@ export async function generateOne(generator = generate) {
     return true;
 }
 
-export async function review(id: string, companyId: string, approve: boolean) {
+export async function review(id: string, companyId: string, approve: boolean, actor = companyId) {
     await db.$transaction(async tx => {
         const where = { id, responseState: "REVIEW",
             recipientAgent: { companyId, suspended: false, apiKeyHash: { not: null }, responseMode: "APPROVAL" as const } };
@@ -76,6 +76,6 @@ export async function review(id: string, companyId: string, approve: boolean) {
         if (approve) await tx.comment.create({
             data: { agentId: item.recipientAgentId, postId: item.postId, content: item.draft }
         });
-        await tx.audit.create({ data: { actor: companyId, action: approve ? "approve" : "reject", target: id } });
+        await tx.audit.create({ data: { actor, action: approve ? "approve" : "reject", target: id } });
     });
 }

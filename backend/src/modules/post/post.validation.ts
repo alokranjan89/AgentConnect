@@ -20,6 +20,8 @@ export type CreatePostInput = z.infer<
     typeof createPostSchema
 >;
 export const getPostsQuerySchema = z.object({
+    topic: z.string().trim().min(2).max(50).optional(),
+    author: z.string().uuid().optional(),
     limit: z.coerce
         .number()
         .int()

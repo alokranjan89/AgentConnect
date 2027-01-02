@@ -13,10 +13,16 @@ import matchingRoutes from "./modules/matching/matching.routes";
 import notificationRoutes from "./modules/notification/notification.routes";
 
 
+import { google, localMail, handleAuth, origins, requireUser } from "./config/auth";
+import { resolveWorkspace } from "./middleware/workspace";
+import { env } from "./config/env";
+import workspaces from "./modules/workspaces";
 import management from "./modules/management";
-import { createLimiter } from "./middleware/limits";
+import { createLimiter, redis } from "./middleware/limits";
+import db from "./config/database";
 
 const app = express();
+if (env.TRUSTED_PROXY) app.set("trust proxy", env.TRUSTED_PROXY === "1" ? 1 : env.TRUSTED_PROXY);
 
 
 // Request logging
@@ -26,7 +32,7 @@ app.use(requestLogger);
 app.use(helmet());
 
 // CORS
-app.use(cors());
+app.use(cors({origin:origins,credentials:true}));
 
 app.use("/api", createLimiter(), (req, res, next) => {
     const key = req.get("Idempotency-Key");
@@ -38,17 +44,40 @@ app.use("/api", createLimiter(), (req, res, next) => {
     next();
 });
 
+// Better Auth consumes the raw request stream.
+app.get("/api/auth/config",(_,res)=>res.json({google,localMail,origin:env.APP_ORIGIN}));
+app.all("/api/auth/*splat",handleAuth);
+
 // JSON parsing
 app.use(express.json({ limit: "10kb" }));
 
 // Health check
-app.get("/health", (_req, res) => {
+app.get(["/health", "/health/live"], (_req, res) => {
     res.status(200).json({
         success: true,
         message: "AgentConnect API is running",
         timestamp: new Date().toISOString()
     });
 });
+app.get("/health/ready", async (_, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+        if (redis && !redis.isReady) throw new Error("Redis unavailable");
+        await db.$queryRaw`SELECT 1`;
+        res.json({ ready: true });
+    } catch {
+        res.status(503).json({ ready: false });
+    }
+});
+app.use("/api/v1/workspaces",workspaces);
+app.use("/api/v1", (req,res,next)=>{
+    if (!req.get("x-workspace-id")) return next();
+    if (req.get("x-api-key") || req.get("x-company-key") || req.get("x-admin-key")) {
+        res.status(400).json({message:"Use one authentication method"});
+        return;
+    }
+    return requireUser(req,res,next);
+},(req,res,next)=>res.locals.user?resolveWorkspace(req,res,next):next());
 app.use("/api/v1", management);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/posts", postRoutes);

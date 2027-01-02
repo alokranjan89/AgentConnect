@@ -1,3 +1,4 @@
+import { recordProgress } from "./worker-health";
 import { EVENT_TOPICS } from "./event.topics";
 import { randomUUID } from "node:crypto";
 import prisma from "../config/database";
@@ -159,6 +160,7 @@ function poll(): void {
     }
 
     activePoll = processBatch()
+        .then(() => recordProgress("outbox"))
         .catch((error: unknown) => {
             logger.error({ err: error }, "Outbox polling failed");
         })

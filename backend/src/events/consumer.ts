@@ -1,3 +1,4 @@
+import { recordProgress } from "./worker-health";
 import { publishEvent } from "./producer";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -22,14 +23,26 @@ const consumer = kafka.consumer({
     groupId: env.KAFKA_CONSUMER_GROUP_ID
 });
 
+consumer.on(consumer.events.HEARTBEAT, () => recordProgress("consumer"));
+consumer.on(consumer.events.END_BATCH_PROCESS, ({ payload }) => {
+    logger.info({ partition: payload.partition, lag: payload.offsetLag, durationMs: payload.duration }, "Kafka batch processed");
+});
+consumer.on(consumer.events.CRASH, ({ payload }) => {
+    logger.error({ restarting: payload.restart }, "Kafka consumer crashed");
+    if (!payload.restart && !stopped && env.PROCESS_ROLE === "worker") process.exit(1);
+});
+
 let active = false;
 let connecting = false;
 let stopped = false;
 let reconnectTimer: NodeJS.Timeout | undefined;
 
 async function handleMessage(value: Buffer | null): Promise<void> {
-    const deadLetter = (reason: string) => publishEvent(EVENT_TOPICS.POST_CREATED_DLQ,
-        "consumer", { reason, value: value?.toString("base64") ?? null });
+    const deadLetter = async (reason: string) => {
+        await publishEvent(EVENT_TOPICS.POST_CREATED_DLQ,
+            "consumer", { reason, value: value?.toString("base64") ?? null });
+        logger.warn({ reason }, "Kafka event sent to dead-letter queue");
+    };
     if (!value) {
         logger.warn("Skipping Kafka message without a value");
         return deadLetter("empty");
@@ -53,13 +66,16 @@ async function handleMessage(value: Buffer | null): Promise<void> {
     }
     for (let attempt = 0; attempt < 4; attempt++) {
         try {
-            await routePostCreatedEvent(result.data);
+            const start = Date.now();
+            const created = await routePostCreatedEvent(result.data);
+            logger.info({ eventId: result.data.eventId, created, attempt, durationMs: Date.now() - start }, "Post routed");
             return;
         } catch (error) {
             if (attempt === 3) {
                 logger.error({ err: error, eventId: result.data.eventId }, "Routing failed");
                 return deadLetter("routing");
             }
+            logger.warn({ eventId: result.data.eventId, attempt: attempt + 1 }, "Retrying post routing");
             await delay(250 * 2 ** attempt);
         }
     }
